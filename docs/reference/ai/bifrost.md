@@ -96,7 +96,7 @@ on the PVC, the ConfigMap, and the Secrets (admin credentials, API key, encrypti
 only the pod image changes.
 
 ```bash
-ldx bifrost upgrade            # jump to the pinned version (v2.6.0)
+ldx bifrost upgrade            # jump to the pinned version (v2.9.2)
 ldx bifrost upgrade 1.4.11     # pin a specific version
 ldx bifrost upgrade --dry-run  # render only; touch nothing
 ```

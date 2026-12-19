@@ -83,7 +83,7 @@ bifrostStack:
   # Gateway config, runtime Secret and extra CAs are CLI-owned; the chart
   # carries the static deployment. The image is provided by the CLI from
   # config/images.yaml; this is a fallback for standalone chart deployment.
-  image: maximhq/bifrost:v2.6.0
+  image: maximhq/bifrost:v2.9.2
 
 autheliaStack:
   enabled: false

@@ -68,7 +68,7 @@ postgres: local/bitnami-postgresql-pgvector:18
 otel: grafana/otel-lgtm:0.41.0
 vault: hashicorp/vault:2.0.4
 authelia: docker.io/authelia/authelia:latest
-bifrost: maximhq/bifrost:v2.6.0
+bifrost: maximhq/bifrost:v2.9.2
 certmanager: quay.io/jetstack/cert-manager-controller:v1.21.3
 ```
 
