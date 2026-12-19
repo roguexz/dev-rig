@@ -26,7 +26,7 @@ vault: hashicorp/vault:2.0.4
 authelia: docker.io/authelia/authelia:latest
 
 # Bifrost LLM + MCP gateway
-bifrost: maximhq/bifrost:v2.6.0
+bifrost: maximhq/bifrost:v2.9.2
 
 # Jetstack cert-manager controller (pinned to match chart 1.21.3)
 certmanager: quay.io/jetstack/cert-manager-controller:v1.21.3

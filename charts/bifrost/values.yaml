@@ -7,7 +7,7 @@
 nameOverride: bifrost
 fullnameOverride: bifrost
 
-image: maximhq/bifrost:v1.4.11
+image: maximhq/bifrost:v2.9.2
 host: bifrost.rd.localhost
 port: 8080
 
