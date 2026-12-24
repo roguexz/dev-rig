@@ -13,6 +13,13 @@ on:
   push:
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
+  # Re-hash an existing tag by hand, e.g. after a run failed on a network
+  # error and left the tap with a stale checksum.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag to hash and push to the tap"
+        required: true
 
 jobs:
   bump-tap:
@@ -21,10 +28,16 @@ jobs:
       - name: Download the release archive and compute its hash
         id: hash
         run: |
-          v="${GITHUB_REF_NAME}"
+          v="${{ github.event.inputs.version || github.ref_name }}"
           url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${v}.tar.gz"
-          sha="$(curl -fsSL "$url" | sha256sum | cut -d' ' -f1)"
-          test -n "$sha"
+          # Download to a file, not through a pipe: a curl failure must fail
+          # the step, and bash -e only sees the last command of a pipeline.
+          curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 -o archive.tar.gz "$url"
+          test -s archive.tar.gz
+          gzip -t archive.tar.gz
+          sha="$(sha256sum archive.tar.gz | cut -d' ' -f1)"
+          # The hash of an empty file means the download produced nothing.
+          test "$sha" != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
@@ -34,7 +47,7 @@ jobs:
           URL: ${{ steps.hash.outputs.url }}
           SHA: ${{ steps.hash.outputs.sha }}
         run: |
-          v="${GITHUB_REF_NAME}"
+          v="${{ github.event.inputs.version || github.ref_name }}"
           f="Formula/ldx.rb"
           api="repos/roguexz/homebrew-ldx/contents/$f"
           mkdir -p "$(dirname "$f")"   # fresh runner: the tap is fetched via API, not cloned
@@ -45,6 +58,7 @@ jobs:
             -e "s#^  sha256 \"[^\"]*\"#  sha256 \"${SHA}\"#" \
             -e "s#^  version \"[^\"]*\"#  version \"${v}\"#" \
             "$f"
+          grep -q "  sha256 \"${SHA}\"" "$f" || { echo "sha256 not updated"; exit 1; }
           gh api -X PUT "$api" \
             -f message="ldx ${v}" \
             -f sha="$old_sha" \
