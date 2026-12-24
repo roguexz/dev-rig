@@ -49,7 +49,7 @@ A `LoadBalancer` service is created, which Rancher Desktop automatically exposes
 directly on your host OS, use the following connection details:
 
 - **Host:** `localhost`
-- **Port:** `5432` (or via NodePort `30432`)
+- **Port:** `5432`
 - **Username:** `postgres`
 - **Password:** printed by `ldx postgres print-password` (fresh installs); `changeit` on pre-random-password installs
 - **Database:** `postgres`

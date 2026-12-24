@@ -12,6 +12,3 @@ redis:
   auth:
     enabled: false
 
-# Expose the Redis master on the host via Rancher Desktop.
-hostAccess:
-  nodePort: 30379

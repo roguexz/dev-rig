@@ -47,8 +47,8 @@ recorded names (one per line, for scripting). `diff` previews the next `up` (nee
 
 | Name          | Chart subchart                  | Host access        |
 |---------------|---------------------------------|--------------------|
-| `redis`       | Bitnami Redis                   | `localhost:6379`, NodePort 30379 |
-| `postgres`    | Bitnami PostgreSQL + pgvector   | `localhost:5432`, NodePort 30432 |
+| `redis`       | Bitnami Redis                   | `localhost:6379` |
+| `postgres`    | Bitnami PostgreSQL + pgvector   | `localhost:5432` |
 | `otel`        | Grafana OTel LGTM (all-in-one)  | `https://otel.rd.localhost` (Grafana), OTLP `localhost:4317/4318` |
 | `vault` | hashicorp vault 0.34.1 (Vault 2.0.4): single-node + agent injector, auto-unseal post-apply | `https://vault.rd.localhost` |
 | `bifrost` | Bifrost LLM + MCP gateway (own subchart; config/keys stay CLI-owned) | `https://bifrost.rd.localhost` (UI, `/openai`, `/mcp`) |

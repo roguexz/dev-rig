@@ -27,6 +27,3 @@ postgresql:
           \connect postgres
           CREATE EXTENSION IF NOT EXISTS vector;
 
-# Expose the PostgreSQL primary on the host via Rancher Desktop.
-hostAccess:
-  nodePort: 30432
