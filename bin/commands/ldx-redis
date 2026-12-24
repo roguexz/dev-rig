@@ -85,14 +85,6 @@ status_redis() {
         echo "  LoadBalancer: ${lb_ip}:6379"
     fi
 
-    # Check if the NodePort service is exposed.
-    local node_port
-    node_port=$(kubectl get service redis-host-access -n "$namespace" \
-        -o 'jsonpath={.spec.ports[0].nodePort}' 2>/dev/null) || true
-    if [ -n "$node_port" ]; then
-        echo "  NodePort: localhost:${node_port}"
-    fi
-
     # Show the cluster address.
     local svc_ports
     svc_ports=$(kubectl get service redis-master -n "$namespace" \
