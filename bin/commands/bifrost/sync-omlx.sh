@@ -50,19 +50,35 @@ sync_omlx_models() {
         fatal "Failed to fetch models from omlx at ${omlx_base}/v1/models (empty response)"
     fi
 
-    # Extract model IDs (exclude helper/non-LLM models)
-    local omlx_models=()
-    while IFS= read -r model_id; do
+    # Extract model IDs. Helper/non-LLM models are dropped by name; decision
+    # models (model_type "decision": clef-flash, openjev, d3, ...) answer
+    # /v1/systemone and /v1/decisions, not chat, so they are collected
+    # separately and synced as their own provider below, never into the chat
+    # model list.
+    local omlx_models=() omlx_decision_models=()
+    while IFS=$'\t' read -r model_id model_type; do
         case "$model_id" in
             MarkItDown|nomicai-modernbert) continue ;;
         esac
+        if [ "$model_type" = "decision" ]; then
+            [ -n "$model_id" ] && omlx_decision_models+=("$model_id")
+            continue
+        fi
         [ -n "$model_id" ] && omlx_models+=("$model_id")
-    done < <(echo "$omlx_models_raw" | jq -r '.data[].id')
+    done < <(echo "$omlx_models_raw" | jq -r '.data[] | [.id, .model_type] | @tsv')
 
     if [ ${#omlx_models[@]} -eq 0 ]; then
         fatal "No omlx models found at ${omlx_base}/v1/models"
     fi
-    log_info "Found ${#omlx_models[@]} omlx models"
+    log_info "Found ${#omlx_models[@]} omlx chat models, ${#omlx_decision_models[@]} decision models"
+
+    # The key's models field is this explicit list, not ["*"]: Bifrost filters
+    # the provider's /v1/models listing by it, so decision models and helpers
+    # stay out of the list clients see. Trade-off: new oMLX models need a
+    # re-sync before they are routable.
+    local omlx_models_json='[]' omlx_decision_models_json='[]'
+    [ ${#omlx_models[@]} -gt 0 ] && omlx_models_json=$(printf '%s\n' "${omlx_models[@]}" | jq -R . | jq -sc .)
+    [ ${#omlx_decision_models[@]} -gt 0 ] && omlx_decision_models_json=$(printf '%s\n' "${omlx_decision_models[@]}" | jq -R . | jq -sc .)
 
     # --- Generate the providers.omlx fragment ---
     # The gateway reaches omlx on the host via host.docker.internal (Rancher
@@ -74,16 +90,17 @@ sync_omlx_models() {
     # key prefix (e.g. "bifrost/bifrost-qwen-blend") to distinguish them from
     # direct omlx models, while the wire id sent to Bifrost stays "omlx/<model-id>".
     # base_url must not include /v1; Bifrost appends the path itself.
+    # This provider is chat-only; decision models get their own provider below.
     local omlx_upstream="http://host.docker.internal:${omlx_port}"
 
-    # Build the models array from the discovered models. We use ["*"] to allow
-    # all models, which is simpler than listing each one, and lets new models
-    # appear without re-syncing. The key's models field is ["*"].
+    # Build the providers fragment. The key's models field carries the filtered
+    # discovery list (see above); oMLX model IDs are used as-is on the wire.
     local providers_fragment
     if [ "$omlx_skip_verify" = "true" ] || [ -z "$omlx_api_key" ]; then
         # No API key needed.
         providers_fragment=$(jq -n \
             --arg base_url "$omlx_upstream" \
+            --argjson omlx_models "$omlx_models_json" \
             '{
               "omlx": {
                 "custom_provider_config": {
@@ -105,7 +122,7 @@ sync_omlx_models() {
                   {
                     "name": "omlx-primary",
                     "value": "",
-                    "models": ["*"],
+                    "models": $omlx_models,
                     "weight": 1.0
                   }
                 ]
@@ -115,6 +132,7 @@ sync_omlx_models() {
         # API key needed; reference it from the runtime Secret.
         providers_fragment=$(jq -n \
             --arg base_url "$omlx_upstream" \
+            --argjson omlx_models "$omlx_models_json" \
             '{
               "omlx": {
                 "custom_provider_config": {
@@ -136,12 +154,62 @@ sync_omlx_models() {
                   {
                     "name": "omlx-primary",
                     "value": "env.OMLX_API_KEY",
-                    "models": ["*"],
+                    "models": $omlx_models,
                     "weight": 1.0
                   }
                 ]
               }
             }')
+    fi
+
+    # --- Generate the providers.omlx-decisions fragment (when decision models exist) ---
+    # Decision models route through their own provider on the "typesafe" base so
+    # they never appear in the chat model listing: Bifrost filters /v1/models by
+    # the key's models list, and list_models is off here. The typesafe base
+    # forwards /v1/decisions, /openai/v1/decisions and /typesafe/v1/systemone to
+    # oMLX's decisions endpoints, translating shapes per route. External name is
+    # "omlx-decisions/<model-id>", matching the "provider/<model-id>" convention
+    # used by the chat provider.
+    local decisions_fragment='null'
+    if [ ${#omlx_decision_models[@]} -gt 0 ]; then
+        local decisions_key_value='""'
+        if [ "$omlx_skip_verify" != "true" ] && [ -n "$omlx_api_key" ]; then
+            decisions_key_value='"env.OMLX_API_KEY"'
+        fi
+        decisions_fragment=$(jq -n \
+            --arg base_url "$omlx_upstream" \
+            --argjson omlx_decision_models "$omlx_decision_models_json" \
+            --argjson key_value "$decisions_key_value" \
+            '{
+              "omlx-decisions": {
+                "custom_provider_config": {
+                  "base_provider_type": "typesafe",
+                  "allowed_requests": {
+                    "decisions": true,
+                    "list_models": false
+                  }
+                },
+                "network_config": {
+                  "base_url": $base_url,
+                  "insecure_skip_verify": false,
+                  "allow_private_network": true,
+                  "retry_backoff_initial": 500,
+                  "retry_backoff_max": 5000
+                },
+                "keys": [
+                  {
+                    "name": "omlx-decisions-primary",
+                    "value": $key_value,
+                    "models": $omlx_decision_models,
+                    "weight": 1.0
+                  }
+                ]
+              }
+            }')
+    fi
+
+    if [ "$decisions_fragment" != "null" ]; then
+        providers_fragment=$(jq -n --argjson a "$providers_fragment" --argjson b "$decisions_fragment" '$a + $b')
     fi
 
     if [ "$dry_run" = true ]; then
@@ -170,4 +238,7 @@ sync_omlx_models() {
     rollout_bifrost
 
     log_info "Sync complete. oMLX is now configured as provider 'omlx' (models referenced as 'omlx/<model-id>')."
+    if [ "$decisions_fragment" != "null" ]; then
+        log_info "Decision models are provider 'omlx-decisions' (referenced as 'omlx-decisions/<model-id>')."
+    fi
 }
